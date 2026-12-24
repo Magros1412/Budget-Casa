@@ -226,7 +226,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const $=s=>document.querySelector(s);
 
 const S={meses:{},corr:{movs:[]},config:{taxaTR:2,anos:[2026]},year:new Date().getFullYear(),view:"geral",filter:"todos",q:"",broker:"Binance",mom:false,db:null,dl:null,ready:false,online:false};
-try{const v=localStorage.getItem("cc.view");if(v)S.view=v;const y=+localStorage.getItem("cc.year");if(y)S.year=y;S.mom=localStorage.getItem("cc.mom")==="1"}catch(e){}
+try{const v=localStorage.getItem("cc.view");if(v)S.view=v;const y=+localStorage.getItem("cc.year");if(y)S.year=y;S.mom=localStorage.getItem("cc.mom")==="1";S.gmode=localStorage.getItem("cc.gmode")||"media"}catch(e){}
 
 /* persistence */
 const chains={};
@@ -280,7 +280,7 @@ function render(){
   const m=$("#main");
   if(!S.ready){m.innerHTML=`<div class="empty">A carregar os teus dados…</div>`;return}
   let h=S.online?"":`<div class="notice">A camada de dados não carregou. Recarrega a página.</div>`;
-  h+=S.view==="geral"?viewGeral():S.view==="corretoras"?viewBrokers():viewMonth(S.view.slice(2));
+  h+=S.view==="geral"?viewGeral():S.view==="corretoras"?viewBrokers():S.view==="global"?viewGlobal():viewMonth(S.view.slice(2));
   m.innerHTML=h;bindView();drawCharts();
 }
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender)render()},0));
@@ -292,6 +292,7 @@ function renderTabs(){const cur=new Date(),curK=key(cur.getFullYear(),cur.getMon
     if(d&&d.movs.length){const c=calc(d);dot=`<i class="d" style="background:${c.saldo>=0?"var(--ent)":"var(--sai)"}" aria-hidden="true"></i>`}
     h+=`<button class="tab" type="button" data-view="m:${k}" aria-current="${S.view==="m:"+k}">${n}${k===curK?" ·":""}${dot}</button>`});
   h+=`<button class="tab wide" type="button" data-view="corretoras" aria-current="${S.view==="corretoras"}">Corretoras</button>`;
+  h+=`<button class="tab" type="button" data-view="global" aria-current="${S.view==="global"}">Global</button>`;
   $("#tabs").innerHTML=h;const a=$("#tabs [aria-current=true]");if(a)a.scrollIntoView({block:"nearest",inline:"nearest"})}
 
 /* ---------- Dashboard ---------- */
@@ -445,6 +446,90 @@ function viewBrokers(){
 /* ---------- charts (drawn at their real width) ---------- */
 function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x||1))),n=x/p;return(n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p}
 const kfmt=v=>v>=1000?(v/1000).toLocaleString("pt-PT")+"k":String(v);
+/* ---------- Global (todos os anos) ---------- */
+function allRows(){return Object.keys(S.meses).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort().map(k=>({k,y:+k.slice(0,4),i:+k.slice(5)-1,doc:S.meses[k],c:calc(S.meses[k])})).filter(hasData)}
+function globalYears(rows){return[...new Set(rows.map(r=>r.y))].map(y=>{const rr=rows.filter(r=>r.y===y),t=yearTotals(rr);t.y=y;t.n=rr.length;t.rows=rr;t.last=rr[rr.length-1];return t})}
+const GMET=[
+  {l:"Rendimentos",c:"c-ent",up:1,g:t=>t.rend},
+  {l:"Despesas",c:"c-sai",up:-1,g:t=>t.desp},
+  {l:"Fixos",c:"c-fix",up:-1,g:t=>t.fixo},
+  {l:"Variáveis",c:"c-var",up:-1,g:t=>t.vari},
+  {l:"Poupança / Invest aplicado",c:"c-inv",up:1,g:t=>t.apl},
+  {l:"Resgatado",c:"c-inv",up:-1,g:t=>t.resg},
+  {l:"Ganhos Hugo",c:"c-head",up:1,g:t=>+t.pess["Hugo"]||0},
+  {l:"Ganhos Patrícia",c:"c-head",up:1,g:t=>+t.pess["Patrícia"]||0},
+  {l:"Budget no fim do ano",c:"c-bud",up:1,last:1,g:t=>t.last?t.last.c.disp:0}];
+const mlabel=r=>`${MESC[r.i]} ${String(r.y).slice(2)}`;
+function viewGlobal(){
+  const rows=allRows();if(!rows.length)return`<div class="empty">Ainda não há meses com movimentos.</div>`;
+  const Y=globalYears(rows),T=yearTotals(rows),n=rows.length,first=rows[0],last=rows[n-1],net=T.apl-T.resg,avg=S.gmode!=="total";
+  let h=`<div class="cells">${[
+    ["c-head","Período",`${n} meses`,`${mlabel(first)} a ${mlabel(last)}`],
+    ["c-ent","Rendimentos",f0(T.rend),`média ${f0(T.rend/n)}/mês`],
+    ["c-sai","Despesas",f0(T.desp),`média ${f0(T.desp/n)}/mês`],
+    ["c-fix","Fixos",f0(T.fixo),`média ${f0(T.fixo/n)}/mês`],
+    ["c-var","Variáveis",f0(T.vari),`média ${f0(T.vari/n)}/mês`],
+    ["c-inv","Poupança / Invest líquido",f0(net),`aplicado ${f0(T.apl)} · resgatado ${f0(T.resg)}`]].map(([c,l,v,s])=>`<div class="cell ${c}"><div class="l">${l}</div><div class="v num">${v}</div><div class="s">${s}</div></div>`).join("")}</div>`;
+  h+=globalHighlights(Y);
+  // ano a ano
+  const L=Y[Y.length-1],P=Y.length>1?Y[Y.length-2]:null;
+  h+=`<section class="panel"><div class="ph"><h3>Ano a ano</h3><label class="toggle"><input type="checkbox" id="gmT" ${avg?"checked":""}> Média por mês</label></div><div class="scroll"><table class="grid"><thead><tr><th></th>${Y.map(t=>`<th>${t.y}<div class="small muted" style="font-weight:400">${t.n} ${t.n===1?"mês":"meses"}</div></th>`).join("")}<th>Todos</th>${P?`<th>${P.y}→${L.y}</th>`:""}</tr></thead><tbody>`;
+  for(const M of GMET){
+    h+=`<tr class="${M.c}"><td class="lab">${M.l}</td>`;
+    for(const t of Y){const v=M.g(t);h+=`<td class="val">${f0(M.last?v:avg?v/t.n:v)}${M.last?`<span class="mom" style="color:var(--muted)">em ${MESC[t.last.i]}</span>`:""}</td>`}
+    h+=M.last?`<td class="val muted">—</td>`:`<td class="val tot">${f0(avg?M.g(T)/n:M.g(T))}</td>`;
+    if(P){let cell="—";const a=M.last?M.g(P):M.g(P)/P.n,b=M.last?M.g(L):M.g(L)/L.n;
+      if(a){const d=b/a-1;if(isFinite(d)){const good=d*M.up>=0;cell=Math.abs(d)<.005?`<span class="muted">=</span>`:`<span class="mom ${good?"pos":"neg"}" style="display:inline">${d>0?"▲":"▼"} ${pc(Math.abs(d))}</span>`}}
+      h+=`<td class="val">${cell}</td>`}
+    h+=`</tr>`}
+  h+=`</tbody></table></div><div class="pb small muted">Aqui contam só os <b>rendimentos</b> (ordenados e outras entradas), sem o excedente que passa de mês para mês nem os resgates. Se contássemos o excedente, o mesmo dinheiro entrava duas vezes ao somar meses. Os anos têm números de meses diferentes (2024 começa em agosto), por isso, para comparar anos, usa a <b>média por mês</b>. A variação compara sempre médias mensais.</div></section>`;
+  // gráficos
+  h+=`<section class="panel mt"><div class="ph"><h3>Mês a mês, desde o início</h3><div class="leg"><span><i style="background:var(--ent)"></i>Rendimentos</span><span><i style="background:var(--fix)"></i>Fixos</span><span><i style="background:var(--var)"></i>Variáveis</span><span><i style="background:var(--inv)"></i>Poup./Invest</span></div></div><div class="pb"><svg class="chart" id="chG" height="260" role="img" aria-label="Rendimentos e saídas de todos os meses"></svg></div></section>`;
+  h+=`<div class="two mt"><section class="panel" style="--c:var(--inv)"><div class="ph"><h3>Poupança / Invest acumulado</h3><span class="m num">${f0(net)}</span></div><div class="pb"><svg class="chart" id="chC" height="230" role="img" aria-label="Poupança e investimento líquido acumulado"></svg><p class="small muted" style="margin:8px 0 0">O que aplicaste menos o que resgataste, somado desde ${mlabel(first)}. É o dinheiro que enviaste, não o valor atual nas corretoras.</p></div></section>
+   <section class="panel"><div class="ph"><h3>Para onde foi o dinheiro, por ano</h3></div><div class="pb">${Y.map(t=>`<div class="small" style="font-weight:700;margin:10px 0 4px">${t.y}</div>${miniStack(t)}`).join("")}<div class="leg" style="margin-top:10px"><span><i style="background:var(--fix)"></i>Fixos</span><span><i style="background:var(--var)"></i>Variáveis</span><span><i style="background:var(--inv)"></i>Poup./Invest</span><span><i style="background:var(--bud)"></i>Sobra</span></div><p class="small muted" style="margin:8px 0 0">Por cada 100 € de rendimento.</p></div></section></div>`;
+  h+=globalFixos(Y);
+  return h}
+function miniStack(t){const tot=t.rend||1,ip=t.apl-t.resg,sob=Math.max(t.rend-t.desp-Math.max(ip,0),0);
+  const seg=[["var(--fix)","Fixos",t.fixo],["var(--var)","Variáveis",t.vari],["var(--inv)","Poup./Invest líquido",Math.max(ip,0)],["var(--bud)","Sobra",sob]].filter(s=>s[2]>0);const sum=seg.reduce((a,s)=>a+s[2],0)||1;
+  return `<div class="stackbar">${seg.map(([c,l,v])=>`<i style="width:${v/sum*100}%;background:${c}" title="${l} ${f(v)}">${v/sum>.09?Math.round(v/tot*100)+" €":""}</i>`).join("")}</div>`}
+function globalHighlights(Y){if(Y.length<2)return"";const L=Y[Y.length-1],P=Y[Y.length-2],m=(t,k)=>t[k]/t.n,ch=(a,b)=>a?b/a-1:0;
+  const it=[];
+  const r=ch(m(P,"rend"),m(L,"rend")),d=ch(m(P,"desp"),m(L,"desp"));
+  it.push(`Rendimento médio de ${f0(m(L,"rend"))}/mês em ${L.y}, ${r>=0?"mais":"menos"} ${pc(Math.abs(r))} do que em ${P.y} (${f0(m(P,"rend"))}).`);
+  it.push(`Despesa média de ${f0(m(L,"desp"))}/mês em ${L.y}, ${d>=0?"mais":"menos"} ${pc(Math.abs(d))} do que em ${P.y} (${f0(m(P,"desp"))}).`);
+  const gap=(t)=>m(t,"rend")-m(t,"desp");it.push(`Sobram em média ${f0(gap(L))}/mês entre rendimentos e despesas em ${L.y} (${f0(gap(P))} em ${P.y}).`);
+  const cP=catAvg(P),cL=catAvg(L),moves=Object.keys(cL).filter(k=>cP[k]).map(k=>[k,cL[k]-cP[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,2);
+  if(moves.length)it.push(`Fixos que mais mudaram: ${moves.map(([k,v])=>`${esc(k)} ${v>0?"+":"−"}${f0(Math.abs(v))}/mês`).join(", ")}.`);
+  return `<section class="panel"><div class="ph"><h3>${P.y} → ${L.y} em resumo</h3></div><div class="pb"><ul style="margin:0;padding-left:18px;line-height:1.6">${it.map(x=>`<li>${x}</li>`).join("")}</ul></div></section>`}
+function catAvg(t){const o={};for(const r of t.rows)for(const k in r.c.cats)o[k]=(o[k]||0)+r.c.cats[k];for(const k in o)o[k]/=t.n;return o}
+function globalFixos(Y){const A=Y.map(catAvg),tot={};A.forEach(a=>{for(const k in a)tot[k]=(tot[k]||0)+a[k]});
+  const ks=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).slice(0,15);if(!ks.length)return"";const two=Y.length>1;
+  return `<section class="panel mt"><div class="ph"><h3>Fixos por categoria: média por mês</h3></div><div class="scroll"><table class="heat"><thead><tr><th>Categoria</th>${Y.map(t=>`<th>${t.y}</th>`).join("")}${two?`<th>${Y[Y.length-2].y}→${Y[Y.length-1].y}</th>`:""}</tr></thead><tbody>
+  ${ks.map(k=>{const a=A[A.length-2]?.[k],b=A[A.length-1][k];let v="—";if(two&&a&&b){const d=b/a-1;v=Math.abs(d)<.005?`<span class="muted">=</span>`:`<span class="mom ${d<=0?"pos":"neg"}" style="display:inline">${d>0?"▲":"▼"} ${pc(Math.abs(d))}</span>`}
+    return `<tr><td>${esc(k)}</td>${A.map(a=>`<td class="num">${a[k]?f0(a[k]):`<span class="muted">—</span>`}</td>`).join("")}${two?`<td>${v}</td>`:""}</tr>`}).join("")}
+  </tbody></table></div><div class="pb small muted">As 15 categorias com mais gasto. Em cada ano, divide o total pelos meses registados. Uma categoria que só existiu parte do ano aparece mais baixa do que o valor mensal real.</div></section>`}
+function drawGlobal(svg){const rows=allRows(),N=rows.length,W=svg.clientWidth||700,H=260,pl=40,pr=6,pt=10,pb=26,iw=W-pl-pr,ih=H-pt-pb;
+  if(!N){svg.innerHTML="";return}
+  const max=Math.max(1,...rows.map(r=>Math.max(r.c.rend,r.c.desp+r.c.apl))),st=niceStep(max/4),top=Math.ceil(max/st)*st,y=v=>pt+ih-(Math.max(v,0)/top)*ih,bw=iw/N,w=Math.max(2,bw*.66);
+  let s="";for(let v=0;v<=top+1e-9;v+=st)s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${kfmt(v)}</text>`;
+  rows.forEach((r,i)=>{const x=pl+i*bw+(bw-w)/2,c=r.c,lab=mlabel(r);
+    if(i===0||r.i===0){const nj=rows.findIndex((q,j)=>j>i&&q.i===0),tight=i===0&&r.i!==0&&nj>0&&nj*bw<44;s+=`<line x1="${pl+i*bw}" x2="${pl+i*bw}" y1="${pt}" y2="${H-pb}" stroke="var(--line)" stroke-dasharray="3 3"/>`+(tight?"":`<text x="${pl+i*bw+3}" y="${H-8}">${r.i===0?r.y:lab}</text>`)}
+    s+=`<rect x="${x}" y="${y(c.fixo)}" width="${w}" height="${y(0)-y(c.fixo)}" fill="var(--fix)"><title>${lab}: fixos ${f(c.fixo)}</title></rect>`;
+    s+=`<rect x="${x}" y="${y(c.desp)}" width="${w}" height="${y(c.fixo)-y(c.desp)}" fill="var(--var)"><title>${lab}: variáveis ${f(c.vari)}</title></rect>`;
+    if(c.apl)s+=`<rect x="${x}" y="${y(c.desp+c.apl)}" width="${w}" height="${y(c.desp)-y(c.desp+c.apl)}" fill="var(--inv)"><title>${lab}: poupança/invest ${f(c.apl)}</title></rect>`});
+  const pts=rows.map((r,i)=>`${(pl+i*bw+bw/2).toFixed(1)},${y(r.c.rend).toFixed(1)}`);
+  s+=`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--ent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  rows.forEach((r,i)=>{s+=`<circle cx="${pl+i*bw+bw/2}" cy="${y(r.c.rend)}" r="${bw>14?3:2}" fill="var(--ent)"><title>${mlabel(r)}: rendimentos ${f(r.c.rend)}</title></circle>`});
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=s}
+function drawCum(svg){const rows=allRows(),N=rows.length,W=svg.clientWidth||520,H=230,pl=48,pr=10,pt=12,pb=26,iw=W-pl-pr,ih=H-pt-pb;
+  if(N<2){svg.innerHTML="";return}let acc=0;const v=rows.map(r=>acc+=r.c.apl-r.c.resg);
+  const mn=Math.min(0,...v),mx=Math.max(1,...v),st=niceStep((mx-mn)/4),top=Math.ceil(mx/st)*st,bot=Math.floor(mn/st)*st,x=i=>pl+i/(N-1)*iw,y=a=>pt+ih-(a-bot)/(top-bot)*ih;
+  let s="";for(let a=bot;a<=top+1e-9;a+=st)s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y(a)}" y2="${y(a)}"/><text x="${pl-6}" y="${y(a)+4}" text-anchor="end">${kfmt(a)}</text>`;
+  rows.forEach((r,i)=>{if(i===0||r.i===0){const nj=rows.findIndex((q,j)=>j>i&&q.i===0);if(i===0&&r.i!==0&&nj>0&&x(nj)-x(0)<60)return;s+=`<text x="${x(i)}" y="${H-8}" text-anchor="${i===0?"start":"middle"}">${r.i===0?r.y:mlabel(r)}</text>`}});
+  s+=`<path d="M${x(0)},${y(Math.max(bot,0))} ${v.map((a,i)=>`L${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ")} L${x(N-1)},${y(Math.max(bot,0))}Z" fill="color-mix(in srgb,var(--inv) 18%,transparent)"/>`;
+  s+=`<polyline points="${v.map((a,i)=>`${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--inv)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  v.forEach((a,i)=>{s+=`<circle cx="${x(i)}" cy="${y(a)}" r="6" fill="transparent"><title>${mlabel(rows[i])}: ${f(a)}</title></circle>`});
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=s}
 function drawYear(svg){const W=svg.clientWidth||600,H=240,pl=40,pr=6,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb,rows=yearRows(S.year);
   const max=Math.max(1,...rows.map(r=>Math.max(r.c.ent,r.c.sai))),st=niceStep(max/4),top=Math.ceil(max/st)*st,y=v=>pt+ih-(v/top)*ih,bw=iw/12,w=Math.max(3,bw*.34);
   let s="";for(let v=0;v<=top+1e-9;v+=st)s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${kfmt(v)}</text>`;
@@ -470,8 +555,8 @@ function drawBroker(svg){const s0=brokerStats(S.broker),vals=s0.mv.filter(m=>m.t
   const L=pts[pts.length-1];s+=`<circle cx="${x(L.t)}" cy="${y(L.v)}" r="4.5" fill="var(--inv)"/>`;
   pts.forEach(p=>s+=`<circle cx="${x(p.t)}" cy="${y(p.v)}" r="8" fill="transparent"><title>${p.d}: ${f(p.v)} (capital ${f(p.l)})</title></circle>`);
   svg.innerHTML=s}
-const chartObs=new ResizeObserver(es=>{for(const e of es){if(e.target.id==="chY")drawYear(e.target);else if(e.target.id==="chB")drawBroker(e.target)}});
-function drawCharts(){chartObs.disconnect();for(const id of["chY","chB"]){const el=document.getElementById(id);if(el)chartObs.observe(el)}}
+const chartObs=new ResizeObserver(es=>{for(const e of es){if(e.target.id==="chY")drawYear(e.target);else if(e.target.id==="chG")drawGlobal(e.target);else if(e.target.id==="chC")drawCum(e.target);else if(e.target.id==="chB")drawBroker(e.target)}});
+function drawCharts(){chartObs.disconnect();for(const id of["chY","chB","chG","chC"]){const el=document.getElementById(id);if(el)chartObs.observe(el)}}
 
 /* ---------- bindings ---------- */
 function bindView(){const main=$("#main");
@@ -494,6 +579,7 @@ function bindView(){const main=$("#main");
     if(t.id==="btnExport"){exportCSV()}};
   main.onchange=e=>{const t=e.target,k=S.view.slice(2);
     if(t.id==="momT"){S.mom=t.checked;render();return}
+    if(t.id==="gmT"){S.gmode=t.checked?"media":"total";try{localStorage.setItem("cc.gmode",S.gmode)}catch(e){};render();return}
     if(t.dataset.pay){const x=month(k).fixos.find(x=>x.id===t.dataset.pay);x.pago=t.checked;render();saveMonth(k)}
     if(t.dataset.orc){const x=month(k).fixos.find(x=>x.id===t.dataset.orc),v=parseNum(t.value);x.orc=v==null?0:r2(v);t.blur();render();saveMonth(k)}};
   main.onkeydown=e=>{if(e.key==="Enter"&&e.target.dataset.orc){e.preventDefault();e.target.blur();e.target.dispatchEvent(new Event("change",{bubbles:true}))}};
