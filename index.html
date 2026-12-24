@@ -129,6 +129,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--tab)!important}
 .heat td.nob{background:var(--fix-s)!important}
 .toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
 .toggle input{width:18px;height:18px}
+button.chip{border:1px solid var(--line);background:var(--sheet);padding:6px 12px;font-size:13px;min-height:32px;cursor:pointer;font-family:inherit}button.chip[aria-pressed=true]{background:var(--head);color:#fff;border-color:var(--head)}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px 22px}
 .fs{display:grid;gap:6px}.fsh{display:flex;justify-content:space-between;gap:8px;font-size:14px}.fsh b{font-size:16px}
 .fs input[type=range]{width:100%;accent-color:var(--head);height:28px}
@@ -496,8 +497,23 @@ function viewGlobal(){
   h+=`<section class="panel mt"><div class="ph"><h3>Mês a mês, desde o início</h3><div class="leg"><span><i style="background:var(--ent)"></i>Rendimentos</span><span><i style="background:var(--fix)"></i>Fixos</span><span><i style="background:var(--var)"></i>Variáveis</span><span><i style="background:var(--inv)"></i>Poup./Invest</span></div></div><div class="pb"><svg class="chart" id="chG" height="260" role="img" aria-label="Rendimentos e saídas de todos os meses"></svg></div></section>`;
   h+=`<div class="two mt"><section class="panel" style="--c:var(--inv)"><div class="ph"><h3>Poupança / Invest acumulado</h3><span class="m num">${f0(net)}</span></div><div class="pb"><svg class="chart" id="chC" height="230" role="img" aria-label="Poupança e investimento líquido acumulado"></svg><p class="small muted" style="margin:8px 0 0">O que aplicaste menos o que resgataste, somado desde ${mlabel(first)}. É o dinheiro que enviaste, não o valor atual nas corretoras.</p></div></section>
    <section class="panel"><div class="ph"><h3>Para onde foi o dinheiro, por ano</h3></div><div class="pb">${Y.map(t=>`<div class="small" style="font-weight:700;margin:10px 0 4px">${t.y}</div>${miniStack(t)}`).join("")}<div class="leg" style="margin-top:10px"><span><i style="background:var(--fix)"></i>Fixos</span><span><i style="background:var(--var)"></i>Variáveis</span><span><i style="background:var(--inv)"></i>Poup./Invest</span><span><i style="background:var(--bud)"></i>Sobra</span></div><p class="small muted" style="margin:8px 0 0">Por cada 100 € de rendimento.</p></div></section></div>`;
+  h+=topDespHTML();
   h+=globalFixos(Y);
   return h}
+function topDespHTML(){const rows=allRows();if(!rows.length)return"";const ys=[...new Set(rows.map(r=>r.y))];
+  const fy=S.topY||"todos",fc=S.topC||"todas";const sel=rows.filter(r=>fy==="todos"||String(r.y)===fy);const nM=sel.length||1;
+  const mv=[];sel.forEach(r=>r.doc.movs.forEach(m=>{if(m.tipo!=="despesa"||!(+m.valor>0))return;if(fc!=="todas"&&m.classe!==fc)return;mv.push({r,m})}));
+  const nk=s=>String(s||"Sem descrição").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ").replace(/\b\d+\b/g,"").replace(/\s+/g," ").trim()||"sem descricao";
+  const g=new Map();mv.forEach(({m})=>{const k=nk(m.desc);const o=g.get(k)||{k,nome:m.desc||"Sem descrição",tot:0,n:0,cat:new Map()};o.tot+=+m.valor;o.n++;const c=m.classe==="fixo"?(m.cat||"Outros fixos"):"Variável";o.cat.set(c,(o.cat.get(c)||0)+1);g.set(k,o)});
+  const tot=mv.reduce((s,x)=>s+(+x.m.valor),0)||1;const grp=[...g.values()].sort((a,b)=>b.tot-a.tot).slice(0,15);
+  const big=mv.slice().sort((a,b)=>b.m.valor-a.m.valor).slice(0,15);
+  const chip=(attr,v,l,cur)=>`<button class="chip" type="button" data-${attr}="${v}" aria-pressed="${cur===v}">${l}</button>`;
+  return`<section class="panel mt"><div class="ph"><h3>Top despesas</h3></div><div class="pb" style="display:flex;flex-wrap:wrap;gap:6px">${chip("topy","todos","Todos os anos",fy)}${ys.map(y=>chip("topy",String(y),y,fy)).join("")}<span style="width:12px"></span>${chip("topc","todas","Todas",fc)}${chip("topc","fixo","Fixos",fc)}${chip("topc","variavel","Variáveis",fc)}</div>
+  <div class="two" style="padding:0 0 4px"><div><div class="pb" style="padding-bottom:4px"><b>Onde vai mais dinheiro</b><div class="small muted">Despesas agrupadas pela descrição</div></div><div class="scroll"><table><thead><tr><th>#</th><th style="text-align:left">Descrição</th><th>Total</th><th>%</th><th>Por mês</th><th>Vezes</th></tr></thead><tbody>
+  ${grp.map((o,i)=>`<tr><td class="muted">${i+1}</td><td style="text-align:left">${esc(o.nome)}<div class="small muted">${esc([...o.cat.entries()].sort((a,b)=>b[1]-a[1])[0][0])}</div></td><td class="num"><b>${f0(o.tot)}</b></td><td class="num muted">${pc(o.tot/tot)}</td><td class="num">${f0(o.tot/nM)}</td><td class="num muted">${o.n}</td></tr>`).join("")}</tbody></table></div></div>
+  <div><div class="pb" style="padding-bottom:4px"><b>Maiores despesas individuais</b><div class="small muted">Toca para abrir o mês</div></div><div class="scroll"><table><thead><tr><th>Mês</th><th style="text-align:left">Descrição</th><th>Valor</th></tr></thead><tbody>
+  ${big.map(({r,m})=>`<tr data-open="${r.k}" style="cursor:pointer"><td class="muted">${mlabel(r)}</td><td style="text-align:left">${esc(m.desc||"Sem descrição")}<div class="small muted">${m.classe==="fixo"?esc(m.cat||"Outros fixos"):"Variável"}</div></td><td class="num"><b>${f(+m.valor)}</b></td></tr>`).join("")}</tbody></table></div></div></div>
+  <div class="pb small muted">${fy==="todos"?"Todos os anos":fy}: ${mv.length} despesas, ${f0(tot)} no total, em ${nM} ${nM===1?"mês":"meses"}. Descrições iguais com maiúsculas, acentos ou números diferentes contam como a mesma.</div></section>`}
 function miniStack(t){const tot=t.rend||1,ip=t.apl-t.resg,sob=Math.max(t.rend-t.desp-Math.max(ip,0),0);
   const seg=[["var(--fix)","Fixos",t.fixo],["var(--var)","Variáveis",t.vari],["var(--inv)","Poup./Invest líquido",Math.max(ip,0)],["var(--bud)","Sobra",sob]].filter(s=>s[2]>0);const sum=seg.reduce((a,s)=>a+s[2],0)||1;
   return `<div class="stackbar">${seg.map(([c,l,v])=>`<i style="width:${v/sum*100}%;background:${c}" title="${l} ${f(v)}">${v/sum>.09?Math.round(v/tot*100)+" €":""}</i>`).join("")}</div>`}
@@ -667,8 +683,10 @@ function drawCharts(){chartObs.disconnect();for(const id of["chY","chB","chG","c
 
 /* ---------- bindings ---------- */
 function bindView(){const main=$("#main");
-  main.onclick=e=>{const t=e.target.closest("[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas,#btnFixCats");if(!t)return;
+  main.onclick=e=>{const t=e.target.closest("[data-topy],[data-topc],[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas,#btnFixCats");if(!t)return;
     const k=S.view.slice(2);
+    if(t.dataset.topy){S.topY=t.dataset.topy;render();return}
+    if(t.dataset.topc){S.topC=t.dataset.topc;render();return}
     if(t.dataset.open){go("m:"+t.dataset.open);return}
     if(t.dataset.goto){S.broker=t.dataset.goto;go("corretoras");return}
     if(t.dataset.filter){S.filter=t.dataset.filter;render();return}
