@@ -780,12 +780,16 @@ let tt;function toast(msg){let el=$("#toast");if(!el){el=document.createElement(
 /* boot */
 window.claude?.hot?.snapshot?.(()=>({view:S.view,year:S.year,filter:S.filter,broker:S.broker}));
 const start=d=>{if(d&&d.view){S.view=d.view;S.year=d.year||S.year;S.filter=d.filter||S.filter;S.broker=d.broker||S.broker}render();boot()};
+/* O cartão refeição é da Patrícia: corrige entradas antigas atribuídas a outra pessoa */
+function fixCartao(){for(const k in S.meses){const d=S.meses[k];let ch=false;
+  for(const m of d.movs||[])if(m.tipo==="entrada"&&/^cart[aã]o refei/i.test(m.desc||"")&&m.pessoa!=="Patrícia"){m.pessoa="Patrícia";ch=true}
+  if(ch)saveMonth(k)}}
 async function boot(){
   const use=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
   const [db,dl]=await Promise.all([use("db"),use("downloads")]);S.dl=dl;
   if(!db){S.ready=true;render();return}
   S.db=db;S.online=true;const done=()=>{S.ready=true;render()};
-  db.collection("meses").onSnapshot(snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=clone(d.data())});S.meses=n;done()},e=>toast("Erro a ler os meses: "+e.message));
+  db.collection("meses").onSnapshot(snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=clone(d.data())});S.meses=n;fixCartao();done()},e=>toast("Erro a ler os meses: "+e.message));
   db.doc("app/corretoras").onSnapshot(d=>{S.corr=d.exists?clone(d.data()):{movs:[]};if(!S.corr.movs)S.corr.movs=[];done()},()=>{});
   db.doc("app/config").onSnapshot(d=>{if(d.exists)S.config=Object.assign({taxaTR:2,anos:[2026]},clone(d.data()));done()},()=>{})}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
