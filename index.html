@@ -284,7 +284,7 @@ function render(){
   m.innerHTML=h;bindView();drawCharts();
 }
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender)render()},0));
-function renderYear(){const ys=[...new Set([...(S.config.anos||[]),S.year])].sort();
+function renderYear(){const ys=[...new Set([...(S.config.anos||[]),...Object.keys(S.meses).map(k=>+k.slice(0,4)),S.year])].filter(Boolean).sort();
   $("#yearSel").innerHTML=ys.map(y=>`<option value="${y}" ${y===S.year?"selected":""}>${y}</option>`).join("")+`<option value="__new">+ ${Math.max(...ys)+1}</option>`}
 function renderTabs(){const cur=new Date(),curK=key(cur.getFullYear(),cur.getMonth()+1);
   let h=`<button class="tab" type="button" data-view="geral" aria-current="${S.view==="geral"}">Dashboard</button>`;
@@ -500,7 +500,7 @@ function bindView(){const main=$("#main");
   const q=$("#q");if(q)q.oninput=()=>{S.q=q.value;$("#saiList").innerHTML=tableSaidas(month(S.view.slice(2)))};
   const af=$("#addFix");if(af)af.onsubmit=e=>{e.preventDefault();const k=S.view.slice(2),n=$("#newFixName").value.trim();if(!n)return;month(k).fixos.push({id:uid(),nome:n,orc:r2(parseNum($("#newFixOrc").value)||0),pago:false});render();saveMonth(k)};
   const tr=$("#trRate");if(tr)tr.onsubmit=e=>{e.preventDefault();const v=parseNum($("#taxa").value);if(v==null)return;S.config.contas=clone(contas());S.config.contas.find(c=>c.nome===S.broker).taxa=v;$("#taxa").blur();render();saveCfg();toast("Taxa guardada")};
-  const sub=$("#mSub");if(sub){const c=calc(month(S.view.slice(2)));sub.textContent=c.falta>0?`Ainda faltam ${f(c.falta)} em fixos por pagar.`:"Todos os fixos do budget estão pagos."}}
+  const sub=$("#mSub");if(sub){const c=calc(month(S.view.slice(2)));const dk=month(S.view.slice(2));sub.textContent=(dk&&dk.origem?`Histórico importado do ${dk.origem}. `:"")+(c.falta>0?`Ainda faltam ${f(c.falta)} em fixos por pagar.`:"Todos os fixos do budget estão pagos.")}}
 function go(v){S.view=v;S.q="";render();window.scrollTo({top:0})}
 $("#tabs").onclick=e=>{const t=e.target.closest("[data-view]");if(t)go(t.dataset.view)};
 $("#yearSel").onchange=e=>{const v=e.target.value;if(v==="__new"){const ny=Math.max(...(S.config.anos||[S.year]))+1;S.config.anos=[...new Set([...(S.config.anos||[]),ny])];S.year=ny;saveCfg()}else S.year=+v;if(S.view.startsWith("m:"))S.view="m:"+key(S.year,+S.view.slice(7));render()};
