@@ -129,6 +129,14 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--tab)!important}
 .heat td.nob{background:var(--fix-s)!important}
 .toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:32px}
 .toggle input{width:18px;height:18px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px 22px}
+.fs{display:grid;gap:6px}.fsh{display:flex;justify-content:space-between;gap:8px;font-size:14px}.fsh b{font-size:16px}
+.fs input[type=range]{width:100%;accent-color:var(--head);height:28px}
+.ff{display:grid;gap:6px;font-size:14px}.fin{display:flex;align-items:center;gap:6px}.fin b{color:var(--muted);font-weight:600}
+.fstat{color:var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:10px;border:1px solid}
+.fstat.pos{background:color-mix(in srgb,var(--ent) 12%,#fff);border-color:color-mix(in srgb,var(--ent) 40%,#fff)}
+.fstat.neg{background:color-mix(in srgb,var(--sai) 10%,#fff);border-color:color-mix(in srgb,var(--sai) 40%,#fff)}
+.pbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:-6px}.pbar i{display:block;height:100%;background:var(--inv)}
 /* month sheet layout */
 .sheetgrid{display:grid;gap:16px;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1.25fr);grid-template-areas:"ent sai fix" "cat sai fix";align-items:start}
 .a-ent{grid-area:ent}.a-sai{grid-area:sai}.a-fix{grid-area:fix}.a-cat{grid-area:cat}
@@ -280,8 +288,8 @@ function render(){
   const m=$("#main");
   if(!S.ready){m.innerHTML=`<div class="empty">A carregar os teus dados…</div>`;return}
   let h=S.online?"":`<div class="notice">A camada de dados não carregou. Recarrega a página.</div>`;
-  h+=S.view==="geral"?viewGeral():S.view==="corretoras"?viewBrokers():S.view==="global"?viewGlobal():viewMonth(S.view.slice(2));
-  m.innerHTML=h;bindView();drawCharts();
+  h+=S.view==="geral"?viewGeral():S.view==="corretoras"?viewBrokers():S.view==="global"?viewGlobal():S.view==="fire"?viewFire():viewMonth(S.view.slice(2));
+  m.innerHTML=h;bindView();bindFire();drawCharts();
 }
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender)render()},0));
 function renderYear(){const ys=[...new Set([...(S.config.anos||[]),...Object.keys(S.meses).map(k=>+k.slice(0,4)),S.year])].filter(Boolean).sort();
@@ -293,6 +301,7 @@ function renderTabs(){const cur=new Date(),curK=key(cur.getFullYear(),cur.getMon
     h+=`<button class="tab" type="button" data-view="m:${k}" aria-current="${S.view==="m:"+k}">${n}${k===curK?" ·":""}${dot}</button>`});
   h+=`<button class="tab wide" type="button" data-view="corretoras" aria-current="${S.view==="corretoras"}">Corretoras</button>`;
   h+=`<button class="tab" type="button" data-view="global" aria-current="${S.view==="global"}">Global</button>`;
+  h+=`<button class="tab" type="button" data-view="fire" aria-current="${S.view==="fire"}">FIRE</button>`;
   $("#tabs").innerHTML=h;const a=$("#tabs [aria-current=true]");if(a)a.scrollIntoView({block:"nearest",inline:"nearest"})}
 
 /* ---------- Dashboard ---------- */
@@ -529,6 +538,104 @@ function drawCum(svg){const rows=allRows(),N=rows.length,W=svg.clientWidth||520,
   s+=`<path d="M${x(0)},${y(Math.max(bot,0))} ${v.map((a,i)=>`L${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ")} L${x(N-1)},${y(Math.max(bot,0))}Z" fill="color-mix(in srgb,var(--inv) 18%,transparent)"/>`;
   s+=`<polyline points="${v.map((a,i)=>`${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--inv)" stroke-width="2.5" stroke-linejoin="round"/>`;
   v.forEach((a,i)=>{s+=`<circle cx="${x(i)}" cy="${y(a)}" r="6" fill="transparent"><title>${mlabel(rows[i])}: ${f(a)}</title></circle>`});
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=s}
+/* ---------- FIRE ---------- */
+const FIRE_DEF={idade:29,idadeRef:"2026-12",alvo:50,desp:null,swr:4,ret:4,ppr:true,obj:null,poup:null,plano:null,hist:{}};
+const fcfg=()=>{if(!S.config.fire)S.config.fire={};return Object.assign({},FIRE_DEF,S.config.fire)};
+const ymNow=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)};
+const ymDiff=(a,b)=>{const[ya,ma]=a.split("-").map(Number),[yb,mb]=b.split("-").map(Number);return(yb-ya)*12+(mb-ma)};
+function last12(){const rows=allRows().slice(-12);const n=rows.length;let rend=0,desp=0;rows.forEach(r=>{rend+=r.c.rend;desp+=r.c.desp});return{n,rend,desp,poupM:n?(rend-desp)/n:0,taxa:rend?(rend-desp)/rend:0,despA:n?desp/n*12:0,rendM:n?rend/n:0}}
+function patrimonio(inclPPR){let tot=0,ppr=0;for(const c of contas()){const v=brokerStats(c.nome).valor||0;if(c.tipo==="ppr"){ppr+=v;if(inclPPR)tot+=v}else tot+=v}return{tot,ppr}}
+const rmOf=r=>Math.pow(1+r/100,1/12)-1;
+function fv(P,pm,k,rm){const g=Math.pow(1+rm,k);return rm?P*g+pm*(g-1)/rm:P+pm*k}
+function pmtNeeded(P,FI,k,rm){if(k<=0)return P>=FI?0:Infinity;const g=Math.pow(1+rm,k);const need=FI-P*g;if(need<=0)return 0;return rm?need*rm/(g-1):need/k}
+function monthsTo(P,pm,FI,rm){if(P>=FI)return 0;let v=P;for(let k=1;k<=1200;k++){v=v*(1+rm)+pm;if(v>=FI)return k}return Infinity}
+function fireModel(){const F=fcfg(),L=last12(),pat=patrimonio(F.ppr);
+  const idadeHoje=F.idade+ymDiff(F.idadeRef,ymNow())/12;
+  const despA=F.desp!=null?F.desp:L.despA;const objAuto=despA/(F.swr/100);const FI=F.obj!=null?F.obj:objAuto;
+  const rm=rmOf(F.ret),k=Math.max(0,Math.round((F.alvo-idadeHoje)*12));
+  const pmNeed=pmtNeeded(pat.tot,FI,k,rm);const pm=F.poup!=null?F.poup:L.poupM;
+  const kAt=monthsTo(pat.tot,Math.max(pm,0),FI,rm);const idadeAt=isFinite(kAt)?idadeHoje+kAt/12:Infinity;
+  let plano=null;if(F.plano){const B=F.plano,t=ymDiff(B.ym,ymNow()),esp=fv(B.P0,B.pm,t,rmOf(B.ret));plano={B,t,esp,gap:pat.tot-esp,meses:B.pm>0?(pat.tot-esp)/B.pm:null}}
+  return{F,L,pat,idadeHoje,despA,objAuto,FI,rm,k,pmNeed,pm,kAt,idadeAt,plano}}
+function snapFire(){const M=fireModel(),ym=ymNow(),h=Object.assign({},M.F.hist||{});const v=Math.round(M.pat.tot);
+  if(M.pat.tot>0&&Math.abs((h[ym]||0)-v)>1){h[ym]=v;S.config.fire=Object.assign({},S.config.fire||{},{hist:h});saveCfg()}}
+const durTxt=y=>{const m=Math.round(Math.abs(y)*12),a=Math.floor(m/12),r=m%12;return m<1?"mesmo a tempo":[a?a+(a===1?" ano":" anos"):"",r?r+(r===1?" mês":" meses"):""].filter(Boolean).join(" e ")};
+const ageTxt=a=>isFinite(a)?`${Math.floor(a)} anos${a%1>=.08?` e ${Math.round((a%1)*12)} meses`:""}`:"nunca, a este ritmo";
+function fld(id,label,val,attrs,suf){return`<label class="ff"><span>${label}</span><span class="fin"><input class="fld num" id="${id}" data-live="1" inputmode="decimal" value="${val}" ${attrs||""}>${suf?`<b>${suf}</b>`:""}</span></label>`}
+function viewFire(){snapFire();const M=fireModel(),F=M.F,n2=v=>String(Math.round(v*10)/10).replace(".",",");
+  let h=`<div id="fireOut"></div>`;
+  h+=`<section class="panel mt"><div class="ph"><h3>O teu plano</h3><span class="small muted">Altera e vê o efeito na hora</span></div><div class="pb fgrid">
+   <div class="fs"><div class="fsh"><span>Idade alvo</span><b class="num" id="vAlvo">${F.alvo} anos</b></div><input type="range" id="rAlvo" data-live="1" min="${Math.ceil(M.idadeHoje)+1}" max="70" step="1" value="${F.alvo}"></div>
+   <div class="fs"><div class="fsh"><span>Rendimento real (acima da inflação)</span><b class="num" id="vRet">${n2(F.ret)}%</b></div><input type="range" id="rRet" data-live="1" min="0" max="8" step="0.5" value="${F.ret}"></div>
+   <div class="fs"><div class="fsh"><span>Taxa de levantamento</span><b class="num" id="vSwr">${n2(F.swr)}%</b></div><input type="range" id="rSwr" data-live="1" min="2.5" max="5" step="0.1" value="${F.swr}"></div>
+   <div class="fs"><div class="fsh"><span>Poupança por mês</span><b class="num" id="vPoup"></b></div><input type="range" id="rPoup" data-live="1" min="0" max="${Math.max(3000,Math.ceil(M.L.rendM/100)*100)}" step="25" value="${Math.max(0,Math.round(M.pm))}"><div class="small muted" id="pHint"></div></div>
+   ${fld("iDesp","Despesas por ano na reforma",F.desp!=null?Math.round(F.desp):"",`placeholder="${Math.round(M.L.despA)}"`,"€")}
+   ${fld("iObj","Objetivo (património)",F.obj!=null?Math.round(F.obj):"",`placeholder="${Math.round(M.objAuto)}"`,"€")}
+   ${fld("iIdade","Idade hoje",n2(M.idadeHoje).split(",")[0],"","anos")}
+   <label class="toggle" style="align-self:end"><input type="checkbox" id="cPPR" ${F.ppr?"checked":""}> Contar o PPR (${f0(M.pat.ppr)}, só disponível aos 60)</label>
+  </div><div class="pb small muted" style="padding-top:0">Despesas e objetivo vazios = automático (últimos 12 meses ÷ taxa de levantamento). Tudo em euros de hoje: o rendimento real já desconta a inflação. <button class="btn" type="button" id="btnFireReset" style="min-height:30px;padding:4px 10px;margin-left:6px">Repor automáticos</button></div></section>`;
+  h+=`<section class="panel mt"><div class="ph"><h3>Projeção</h3><div class="leg"><span><i style="background:var(--ent)"></i>Necessário</span><span><i style="background:var(--fix)"></i>Ao ritmo escolhido</span><span><i style="background:var(--head)"></i>Real</span><span><i style="background:var(--sai)"></i>Objetivo</span></div></div><div class="pb"><svg class="chart" id="chF" height="260" role="img" aria-label="Projeção do património até ao objetivo FIRE"></svg></div></section>`;
+  h+=`<div id="fireTrack"></div>`;
+  h+=`<div class="pb small muted mt">Modelo simplificado: rendimento constante, sem impostos sobre mais-valias (28% em Portugal) nem pensão da Segurança Social. A regra dos 4% vem de estudos para reformas de 30 anos; para horizontes mais longos usa-se 3–3,5%. O património é a soma das contas em Corretoras.</div>`;
+  return h}
+function fireOutHTML(M){const F=M.F,pr=M.FI?Math.min(1,M.pat.tot/M.FI):0,need=M.pmNeed,diffA=M.idadeAt-F.alvo;
+  const st=!isFinite(M.idadeAt)?["neg","Não chegas ao objetivo com esta poupança."]:diffA<=0.05?["pos",`Adiantado: ao ritmo escolhido chegas aos ${ageTxt(M.idadeAt)}, ${durTxt(-diffA)} antes da idade alvo.`]:["neg",`Atrasado: ao ritmo escolhido chegas aos ${ageTxt(M.idadeAt)}, ${durTxt(diffA)} depois da idade alvo.`];
+  let pl="";if(M.plano){const P=M.plano,g=P.gap,mm=P.meses;const ok=Math.abs(g)<Math.max(50,P.B.pm*.1);pl=`<div class="fstat ${ok||g>=0?"pos":"neg"}"><b>${ok?"Em linha com o":g>=0?"À frente do":"Atrás do"} plano fixado em ${P.B.ym.split("-").reverse().join("/")}${ok?"":": "+f0(Math.abs(g))}</b>${!ok&&mm!=null&&isFinite(mm)?` · cerca de ${Math.abs(mm).toFixed(1).replace(".",",")} meses de poupança`:""}<span class="small"> (esperado hoje ${f0(P.esp)}, tens ${f0(M.pat.tot)})</span></div>`}
+  return`<div class="fstat ${st[0]}"><b>${st[1]}</b></div>${pl}
+  <div class="cells">${[
+   ["c-sai","Objetivo",f0(M.FI),F.obj!=null?"definido por ti":`${f0(M.despA)}/ano ÷ ${String(F.swr).replace(".",",")}%`],
+   ["c-inv","Património",f0(M.pat.tot),`${pc(pr)} do objetivo`],
+   ["c-ent","Precisas de poupar",isFinite(need)?f0(need)+"/mês":"—",isFinite(need)?(need===0?"já chega, só deixar crescer":`${pc(M.L.rendM?need/M.L.rendM:0)} dos rendimentos`):"idade alvo já passou"],
+   ["c-fix","Poupas hoje",f0(M.L.poupM)+"/mês",`${pc(M.L.taxa)} dos rendimentos (últimos ${M.L.n} meses)`],
+   ["c-head","Chegas ao FIRE",isFinite(M.idadeAt)?Math.floor(M.idadeAt)+" anos":"—",`${isFinite(M.idadeAt)&&Math.round((M.idadeAt%1)*12)?"e "+Math.round((M.idadeAt%1)*12)+" meses · ":""}a poupar ${f0(M.pm)}/mês`],
+   ["c-bud","Idade alvo",F.alvo+" anos",`faltam ${Math.max(0,F.alvo-M.idadeHoje).toFixed(1).replace(".",",")} anos`]].map(([c,l,v,s])=>`<div class="cell ${c}"><div class="l">${l}</div><div class="v num">${v}</div><div class="s">${s}</div></div>`).join("")}</div>
+  <div class="pbar"><i style="width:${pr*100}%"></i></div>
+  <div class="acts" style="justify-content:flex-end;margin:8px 0 0"><button class="btn${M.plano?"":" pri"}" type="button" id="btnPlano">${M.plano?"Atualizar plano fixado":"Fixar este plano"}</button>${M.plano?`<button class="btn" type="button" id="btnPlanoDel">Remover plano</button>`:""}</div>`}
+function fireTrackHTML(M){const rows=allRows();if(!rows.length)return"";
+  const B=M.plano?M.plano.B:null,need=B?B.pm:M.pmNeed;if(!isFinite(need))return"";
+  const sel=(B?rows.filter(r=>r.k>B.ym):rows.slice(-12)).slice(-24);if(!sel.length)return B?`<section class="panel mt"><div class="ph"><h3>Mês a mês vs. plano</h3></div><div class="pb small muted">O acompanhamento começa no primeiro mês com movimentos depois de ${B.ym.split("-").reverse().join("/")}.</div></section>`:"";
+  let acc=0;const tr=sel.map(r=>{const p=r.c.rend-r.c.desp,d=p-need;acc+=d;return`<tr><td>${mlabel(r)}</td><td class="num">${f0(p)}</td><td class="num muted">${f0(need)}</td><td class="num ${d>=0?"pos":"neg"}">${d>=0?"+":"−"}${f0(Math.abs(d))}</td><td class="num ${acc>=0?"pos":"neg"}"><b>${acc>=0?"+":"−"}${f0(Math.abs(acc))}</b></td></tr>`}).join("");
+  return`<section class="panel mt"><div class="ph"><h3>Mês a mês vs. ${B?"plano fixado":"o que precisas"}</h3><span class="m num ${acc>=0?"pos":"neg"}">${acc>=0?"Adiantado":"Atrasado"} ${f0(Math.abs(acc))}</span></div><div class="scroll"><table><thead><tr><th>Mês</th><th>Poupado</th><th>Necessário</th><th>Diferença</th><th>Acumulado</th></tr></thead><tbody>${tr}</tbody></table></div><div class="pb small muted">Poupado = rendimentos − despesas do mês (o que fica, investido ou não). ${B?"Necessário = poupança mensal do plano fixado.":"Ainda não fixaste um plano: mostra os últimos meses face à poupança que precisas hoje. Fixa o plano para acompanhar a partir de agora."}</div></section>`}
+function updFire(){const o=$("#fireOut");if(!o)return;const M=fireModel(),F=M.F;o.innerHTML=fireOutHTML(M);$("#fireTrack").innerHTML=fireTrackHTML(M);
+  const n2=v=>String(Math.round(v*10)/10).replace(".",",");$("#vAlvo").textContent=F.alvo+" anos";$("#vRet").textContent=n2(F.ret)+"%";$("#vSwr").textContent=n2(F.swr)+"%";
+  $("#vPoup").textContent=f0(M.pm);$("#pHint").textContent=F.poup!=null?`Simulação. Hoje poupas ${f0(M.L.poupM)}/mês.`:`Igual ao que poupaste nos últimos ${M.L.n} meses.`;
+  $("#iObj").placeholder=Math.round(M.objAuto);const ch=$("#chF");if(ch)drawFire(ch,M)}
+let fireT=null;const fireSave=()=>{clearTimeout(fireT);fireT=setTimeout(()=>saveCfg(),700)};
+function setFire(p){S.config.fire=Object.assign({},S.config.fire||{},p);updFire();fireSave()}
+function bindFire(){if(S.view!=="fire")return;
+  $("#rAlvo").oninput=e=>setFire({alvo:+e.target.value});
+  $("#rRet").oninput=e=>setFire({ret:+e.target.value});
+  $("#rSwr").oninput=e=>setFire({swr:+e.target.value});
+  $("#rPoup").oninput=e=>setFire({poup:+e.target.value});
+  const num=(id,key)=>{$(id).oninput=e=>{const v=parseNum(e.target.value);setFire({[key]:e.target.value.trim()===""||v==null?null:v})}};
+  num("#iDesp","desp");num("#iObj","obj");
+  $("#iIdade").oninput=e=>{const v=parseNum(e.target.value);if(v!=null&&v>10&&v<100)setFire({idade:v,idadeRef:ymNow()})};
+  $("#cPPR").onchange=e=>setFire({ppr:e.target.checked});
+  $("#btnFireReset").onclick=()=>{S.config.fire=Object.assign({},S.config.fire||{},{desp:null,obj:null,poup:null});saveCfg();render()};
+  $("#fireOut").onclick=e=>{const t=e.target.closest("button");if(!t)return;const M=fireModel();
+    if(t.id==="btnPlano"){if(!isFinite(M.pmNeed)){toast("A idade alvo já passou");return}setFire({plano:{ym:ymNow(),P0:Math.round(M.pat.tot),pm:Math.round(M.pmNeed),ret:M.F.ret,FI:Math.round(M.FI),alvo:M.F.alvo}});toast("Plano fixado: a partir de agora vês se estás adiantado ou atrasado")}
+    if(t.id==="btnPlanoDel"){setFire({plano:null});toast("Plano removido")}};
+  updFire()}
+function drawFire(svg,M){const W=svg.clientWidth||700,H=260,pl=48,pr=10,pt=12,pb=26,iw=W-pl-pr,ih=H-pt-pb,F=M.F;
+  const a0=M.idadeHoje,aEnd=Math.min(80,Math.max(F.alvo+3,isFinite(M.idadeAt)?Math.min(M.idadeAt+2,80):F.alvo+10));
+  const hist=Object.entries(F.hist||{}).map(([ym,v])=>({a:a0+ymDiff(ymNow(),ym)/12,v})).filter(p=>p.a>=a0-30);
+  const aStart=Math.min(a0,...hist.map(p=>p.a));const K=Math.round((aEnd-a0)*12);
+  const need=[],cur=[];let vn=M.pat.tot,vc=M.pat.tot;const pn=isFinite(M.pmNeed)?M.pmNeed:0;
+  for(let k=0;k<=K;k++){const a=a0+k/12;if(k){vn=vn*(1+M.rm)+(a<=F.alvo?pn:0);vc=vc*(1+M.rm)+Math.max(M.pm,0)}if(a<=F.alvo+1e-9)need.push([a,vn]);cur.push([a,vc])}
+  let plan=[];if(M.plano){const B=M.plano.B,rb=rmOf(B.ret),aB=a0-M.plano.t/12;for(let k=0;k<=Math.round((B.alvo-aB)*12);k++)plan.push([aB+k/12,fv(B.P0,B.pm,k,rb)])}
+  const mx=Math.max(M.FI*1.1,...need.map(p=>p[1]),...cur.map(p=>Math.min(p[1],M.FI*1.4)));const st=niceStep(mx/4),top=Math.ceil(mx/st)*st;
+  const x=a=>pl+(a-aStart)/(aEnd-aStart||1)*iw,y=v=>pt+ih-Math.min(v,top)/top*ih;
+  let s="";for(let v=0;v<=top+1e-9;v+=st)s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v>=1e6?(v/1e6).toLocaleString("pt-PT")+"M":kfmt(v)}</text>`;
+  const step=(aEnd-aStart)>30?10:5;for(let a=Math.ceil(aStart/step)*step;a<=aEnd;a+=step)s+=`<text x="${x(a)}" y="${H-8}" text-anchor="middle">${a}</text>`;
+  s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(M.FI)}" y2="${y(M.FI)}" stroke="var(--sai)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${W-pr}" y="${y(M.FI)-5}" text-anchor="end" style="fill:var(--sai)">objetivo ${f0(M.FI)}</text>`;
+  if(F.alvo<=aEnd)s+=`<line x1="${x(F.alvo)}" x2="${x(F.alvo)}" y1="${pt}" y2="${H-pb}" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="${x(F.alvo)+4}" y="${pt+12}">alvo ${F.alvo}</text>`;
+  const pts=a=>a.map(p=>`${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  if(plan.length)s+=`<polyline points="${pts(plan)}" fill="none" stroke="var(--bud)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  s+=`<polyline points="${pts(cur)}" fill="none" stroke="var(--fix)" stroke-width="2.5"/>`;
+  if(need.length>1)s+=`<polyline points="${pts(need)}" fill="none" stroke="var(--ent)" stroke-width="2.5"/>`;
+  hist.forEach(p=>{s+=`<circle cx="${x(p.a)}" cy="${y(p.v)}" r="4" fill="var(--head)"><title>${f0(p.v)}</title></circle>`});
+  if(isFinite(M.idadeAt)&&M.idadeAt<=aEnd)s+=`<circle cx="${x(M.idadeAt)}" cy="${y(M.FI)}" r="5" fill="var(--fix)"><title>FIRE aos ${ageTxt(M.idadeAt)}</title></circle>`;
   svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=s}
 function drawYear(svg){const W=svg.clientWidth||600,H=240,pl=40,pr=6,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb,rows=yearRows(S.year);
   const max=Math.max(1,...rows.map(r=>Math.max(r.c.ent,r.c.sai))),st=niceStep(max/4),top=Math.ceil(max/st)*st,y=v=>pt+ih-(v/top)*ih,bw=iw/12,w=Math.max(3,bw*.34);
