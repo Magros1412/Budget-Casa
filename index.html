@@ -449,7 +449,7 @@ function viewBrokers(){
    ${isP?`<form class="addrow" id="trRate" style="padding:10px 0 0;border:0"><label class="small muted" for="taxa" style="align-self:center">Taxa anual (%)</label><input class="fld num" id="taxa" value="${esc(String(cs.taxa??"").replace(".",","))}" inputmode="decimal" style="max-width:100px" data-live="1"><button class="btn" type="submit">Guardar</button></form><p class="small muted">A taxa de uma conta de poupança costuma variar com a taxa de depósito do BCE. Confirma-a na app e regista o juro real de cada mês (tipo “Juro”).</p>`
     :`<p class="small muted">${s.dep?"XIRR: rentabilidade anualizada ponderada pelo dinheiro, com depósitos e levantamentos nas datas certas.":"Sem depósitos registados: o ganho e o XIRR aparecem depois de registares ou importares o histórico de depósitos."}</p>`}</div></section>
    <section class="panel"><div class="ph"><h3>Registos</h3><span class="m">${s.mv.length}</span></div><div class="scroll tall"><table><thead><tr><th>Data</th><th>Tipo</th><th>Valor</th><th>Nota</th><th></th></tr></thead><tbody>
-   ${s.mv.slice().reverse().map(m=>{const neg=m.tipo==="levantamento"||m.tipo==="comissao",isV=m.tipo==="valor";return`<tr><td>${esc(m.data.split("-").reverse().join("/"))}</td><td style="text-align:left"><span class="chip" style="--c:${isV?"var(--bud)":neg?"var(--sai)":"var(--ent)"}">${BTIPO[m.tipo]||esc(m.tipo)}</span></td><td class="${isV?"":neg?"neg":"pos"}">${isV?"":neg?"−":"+"}${f(m.valor)}</td><td class="wrap small muted" style="text-align:left;min-width:150px">${esc(m.nota||"")}</td><td><button class="x" type="button" data-delb="${esc(m.id)}" aria-label="Apagar registo">×</button></td></tr>`}).join("")||`<tr><td colspan="5" class="empty" style="text-align:center">Sem registos. Usa “+ Registo” ou “Importar CSV”.</td></tr>`}
+   ${s.mv.slice().reverse().map(m=>{const neg=m.tipo==="levantamento"||m.tipo==="comissao",isV=m.tipo==="valor";return`<tr class="click" data-bedit="${esc(m.id)}"><td>${esc(m.data.split("-").reverse().join("/"))}</td><td style="text-align:left"><span class="chip" style="--c:${isV?"var(--bud)":neg?"var(--sai)":"var(--ent)"}">${BTIPO[m.tipo]||esc(m.tipo)}</span></td><td class="${isV?"":neg?"neg":"pos"}">${isV?"":neg?"−":"+"}${f(m.valor)}</td><td class="wrap small muted" style="text-align:left;min-width:150px">${esc(m.nota||"")}</td><td><button class="x" type="button" data-delb="${esc(m.id)}" aria-label="Apagar registo">×</button></td></tr>`}).join("")||`<tr><td colspan="5" class="empty" style="text-align:center">Sem registos. Usa “+ Registo” ou “Importar CSV”.</td></tr>`}
    </tbody></table></div></section></div>`;
   return h}
 
@@ -701,7 +701,7 @@ function drawCharts(){chartObs.disconnect();for(const id of["chY","chB","chG","c
 
 /* ---------- bindings ---------- */
 function bindView(){const main=$("#main");
-  main.onclick=e=>{const t=e.target.closest("[data-topy],[data-topc],[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas,#btnFixCats");if(!t)return;
+  main.onclick=e=>{const t=e.target.closest("[data-delb],[data-bedit],[data-topy],[data-topc],[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas,#btnFixCats");if(!t)return;
     const k=S.view.slice(2);
     if(t.dataset.topy){S.topY=t.dataset.topy;render();return}
     if(t.dataset.topc){S.topC=t.dataset.topc;render();return}
@@ -713,10 +713,11 @@ function bindView(){const main=$("#main");
     if(t.dataset.delfix){const d=month(k);d.fixos=d.fixos.filter(x=>x.id!==t.dataset.delfix);render();saveMonth(k);return}
     if(t.dataset.addfix){month(k).fixos.push({id:uid(),nome:t.dataset.addfix,orc:r2(t.dataset.v),pago:true});render();saveMonth(k);return}
     if(t.dataset.broker){S.broker=t.dataset.broker;render();return}
-    if(t.dataset.delb){S.corr.movs=S.corr.movs.filter(m=>m.id!==t.dataset.delb);render();saveCorr();toast("Registo apagado");return}
+    if(t.dataset.delb){if(!confirm("Apagar este registo?"))return;S.corr.movs=S.corr.movs.filter(m=>m.id!==t.dataset.delb);render();saveCorr();toast("Registo apagado");return}
     if(t.id==="btnStart"){ensureMonth(t.dataset.k);render();saveMonth(t.dataset.k);return}
     if(t.id==="btnImport"){openImport();return}
     if(t.id==="btnBMov"){openBMov();return}
+    if(t.dataset.bedit){openBMov(t.dataset.bedit);return}
     if(t.id==="btnContas"){openContas();return}
     if(t.id==="btnFixCats"){openFixCats();return}
     if(t.id==="btnExport"){exportCSV()}};
@@ -858,18 +859,20 @@ function openFixCats(){
         d.fixos=out}
       close();render();touched.forEach(k=>saveMonth(k));toast(`${ren.length} ${ren.length===1?"categoria renomeada":"categorias renomeadas"} em ${touched.size} ${touched.size===1?"mês":"meses"}`)}};
   draw()}
-function openBMov(){
-  sheet(`<h3>Novo registo de corretora</h3><form class="form" id="bForm">
-   <div class="row"><label>Corretora<select class="fld" id="bC">${nomes().map(b=>`<option ${b===S.broker?"selected":""}>${esc(b)}</option>`).join("")}</select></label>
-   <label>Tipo<select class="fld" id="bT">${Object.entries(BTIPO).map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label></div>
-   <div class="row"><label>Data<input class="fld" type="date" id="bD" value="${today()}" required></label><label>Valor (€)<input class="fld num" id="bV" inputmode="decimal" required placeholder="0,00"></label></div>
-   <label>Nota (opcional)<input class="fld" id="bN"></label>
-   <p class="small muted" style="margin:0">“Valor atual” é o valor total da conta nessa data, como a app da corretora o mostra. Depósitos e levantamentos feitos pelo formulário de movimentos já entram aqui automaticamente.</p>
+function openBMov(id){const ed=id?S.corr.movs.find(m=>m.id===id):null;if(id&&!ed)return;
+  sheet(`<h3>${ed?"Editar registo":"Novo registo de corretora"}</h3><form class="form" id="bForm">
+   <div class="row"><label>Corretora<select class="fld" id="bC">${[...new Set([...nomes(),...(ed?[ed.corretora]:[])])].map(b=>`<option ${b===(ed?ed.corretora:S.broker)?"selected":""}>${esc(b)}</option>`).join("")}</select></label>
+   <label>Tipo<select class="fld" id="bT">${Object.entries(BTIPO).map(([v,l])=>`<option value="${v}" ${ed&&ed.tipo===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
+   <div class="row"><label>Data<input class="fld" type="date" id="bD" value="${ed?ed.data:today()}" required></label><label>Valor (€)<input class="fld num" id="bV" inputmode="decimal" required placeholder="0,00" value="${ed?String(ed.valor).replace(".",","):""}"></label></div>
+   <label>Nota (opcional)<input class="fld" id="bN" value="${ed?esc(ed.nota||""):""}"></label>
+   ${ed&&ed.origem?`<p class="small" style="margin:0;color:var(--sai)">Este registo foi criado a partir de um movimento de um mês. Se o alterares aqui, o movimento do mês não muda.</p>`:`<p class="small muted" style="margin:0">“Valor atual” é o valor total da conta nessa data, como a app da corretora o mostra. Depósitos e levantamentos feitos pelo formulário de movimentos já entram aqui automaticamente.</p>`}
    <div class="err" id="bErr" role="alert"></div>
-   <div class="factions"><button class="btn ghost" type="button" id="bX">Cancelar</button><button class="btn pri" type="submit">Adicionar</button></div></form>`);
+   <div class="factions">${ed?`<button class="btn ghost" type="button" id="bDel" style="color:var(--sai);margin-right:auto">Apagar</button>`:""}<button class="btn ghost" type="button" id="bX">Cancelar</button><button class="btn pri" type="submit">${ed?"Guardar":"Adicionar"}</button></div></form>`);
   $("#bX").onclick=close;
+  if(ed)$("#bDel").onclick=()=>{if(!confirm("Apagar este registo?"))return;S.corr.movs=S.corr.movs.filter(m=>m.id!==ed.id);close();render();saveCorr();toast("Registo apagado")};
   $("#bForm").onsubmit=e=>{e.preventDefault();const v=parseNum($("#bV").value);if(v==null||v<0){$("#bErr").textContent="Indica um valor válido.";return}
-    S.corr.movs.push({id:uid(),corretora:$("#bC").value,tipo:$("#bT").value,data:$("#bD").value,valor:r2(v),nota:$("#bN").value.trim()});S.broker=$("#bC").value;close();render();saveCorr();toast("Registo adicionado")}}
+    const o={corretora:$("#bC").value,tipo:$("#bT").value,data:$("#bD").value,valor:r2(v),nota:$("#bN").value.trim()};
+    if(ed)Object.assign(ed,o);else S.corr.movs.push({id:uid(),...o});S.broker=o.corretora;close();render();saveCorr();toast(ed?"Registo atualizado":"Registo adicionado")}}
 function openImport(){
   let rows=null,hdr=[],map={},items=[],broker=S.broker;
   const draw=()=>{
