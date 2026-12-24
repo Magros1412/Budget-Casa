@@ -290,7 +290,7 @@ function render(){
   if(!S.ready){m.innerHTML=`<div class="empty">A carregar os teus dados…</div>`;return}
   let h=S.online?"":`<div class="notice">A camada de dados não carregou. Recarrega a página.</div>`;
   h+=S.view==="geral"?viewGeral():S.view==="corretoras"?viewBrokers():S.view==="global"?viewGlobal():S.view==="fire"?viewFire():viewMonth(S.view.slice(2));
-  m.innerHTML=h;bindView();bindFire();drawCharts();
+  h+=`<div class="small muted" style="text-align:center;margin:28px 0 70px">Versão ${APPV}</div>`;m.innerHTML=h;bindView();bindFire();drawCharts();
 }
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender)render()},0));
 function renderYear(){const ys=[...new Set([...(S.config.anos||[]),...Object.keys(S.meses).map(k=>+k.slice(0,4)),S.year])].filter(Boolean).sort();
@@ -671,6 +671,7 @@ function drawFire(svg,M){const W=svg.clientWidth||700,H=260,pl=48,pr=10,pt=12,pb
   hist.forEach(p=>{s+=`<circle cx="${x(p.a)}" cy="${y(p.v)}" r="4" fill="var(--head)"><title>${f0(p.v)}</title></circle>`});
   if(isFinite(M.idadeAt)&&M.idadeAt<=aEnd)s+=`<circle cx="${x(M.idadeAt)}" cy="${y(M.FI)}" r="5" fill="var(--fix)"><title>FIRE aos ${ageTxt(M.idadeAt)}</title></circle>`;
   svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=s}
+const APPV="24/12 · 11h00";
 function drawYear(svg){const W=svg.clientWidth||600,H=240,pl=40,pr=6,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb,rows=yearRows(S.year);
   const max=Math.max(1,...rows.map(r=>Math.max(r.c.ent,r.c.sai))),st=niceStep(max/4),top=Math.ceil(max/st)*st,y=v=>pt+ih-(v/top)*ih,bw=iw/12,w=Math.max(3,bw*.34);
   let s="";for(let v=0;v<=top+1e-9;v+=st)s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${kfmt(v)}</text>`;
