@@ -350,10 +350,10 @@ function heatFixos(rows){
     for(const x of r.doc.fixos){if(!cats.has(x.nome))cats.set(x.nome,{});const o=cats.get(x.nome);o[i]=Object.assign(o[i]||{real:0},{orc:+x.orc||0})}});
   const arr=[...cats.entries()].map(([k,o])=>{let real=0,orc=0;for(const i in o){real+=o[i].real||0;orc+=o[i].orc||0}return{k,o,real,orc}}).filter(x=>x.real||x.orc).sort((a,b)=>b.real-a.real);
   if(!arr.length)return"";
-  return `<section class="panel mt"><div class="ph"><h3>Fixos: gasto real vs. orçamento</h3><div class="leg"><span><i style="background:var(--ent-s)"></i>dentro do orçamento</span><span><i style="background:var(--sai-s)"></i>acima</span><span><i style="background:var(--fix-s)"></i>sem orçamento</span></div></div>
-  <div class="scroll"><table class="heat"><thead><tr><th>Categoria</th>${MESC.map(n=>`<th>${n}</th>`).join("")}<th>Real</th><th>Orçado</th></tr></thead><tbody>
+  return `<section class="panel mt"><div class="ph"><h3>Fixos: gasto real vs. budget</h3><div class="leg"><span><i style="background:var(--ent-s)"></i>dentro do budget</span><span><i style="background:var(--sai-s)"></i>acima</span><span><i style="background:var(--fix-s)"></i>sem budget</span></div></div>
+  <div class="scroll"><table class="heat"><thead><tr><th>Categoria</th>${MESC.map(n=>`<th>${n}</th>`).join("")}<th>Real</th><th>Budget</th></tr></thead><tbody>
   ${arr.map(x=>`<tr><td>${esc(x.k)}</td>${MESC.map((_,i)=>{const c=x.o[i];if(!c||(!c.real&&!c.orc))return`<td class="h muted">—</td>`;
-     const cls=c.orc==null?"nob":c.real>c.orc+0.005?"over":"ok";return`<td class="h ${cls}" title="real ${f(c.real||0)} · orçado ${c.orc==null?"—":f(c.orc)}">${f0(c.real||0)}</td>`}).join("")}
+     const cls=c.orc==null?"nob":c.real>c.orc+0.005?"over":"ok";return`<td class="h ${cls}" title="real ${f(c.real||0)} · budget ${c.orc==null?"—":f(c.orc)}">${f0(c.real||0)}</td>`}).join("")}
    <td><b>${f0(x.real)}</b></td><td class="muted">${f0(x.orc)}</td></tr>`).join("")}
   </tbody></table></div></section>`}
 function brokersMini(){const st=nomes().map(b=>[b,brokerStats(b)]);const tot=st.reduce((s,[,x])=>s+(x.valor||0),0);
@@ -380,7 +380,7 @@ function viewMonth(k){
      <div class="filters">${[["todos","Todas","var(--head)"],["fixo","Fixas","var(--fix)"],["variavel","Variáveis","var(--var)"],["invest","Poup./Invest","var(--inv)"]].map(([v,l,col])=>`<button class="fchip" type="button" data-filter="${v}" style="--c:${col}" aria-pressed="${S.filter===v}">${l}</button>`).join("")}
      <input class="search" id="q" type="search" placeholder="Procurar" value="${esc(S.q)}" data-live="1" aria-label="Procurar saídas"></div>
      <div class="tall" id="saiList">${tableSaidas(doc)}</div></section>
-   <section class="panel a-fix" style="--c:var(--head)"><div class="ph"><h3>Budget de fixos</h3><span class="m num">${c.pagos}/${c.nfix} pagos · ${f0(c.orc)}</span></div>${tableFixos(doc,c)}</section>
+   <section class="panel a-fix" style="--c:var(--head)"><div class="ph"><h3>Budget de fixos</h3><span class="m num">${c.pagos}/${c.nfix} pagos · ${f0(c.orc)} <button class="btn sm" type="button" id="btnFixCats" style="margin-left:6px">Editar nomes</button></span></div>${tableFixos(doc,c)}</section>
    <section class="panel a-cat" style="--c:var(--var)"><div class="ph"><h3>Variáveis por categoria</h3></div><div class="pb">${varCats(c)}${monthPeople(c)}</div></section>
   </div><datalist id="dlFix">${allFixNames().map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
   return h}
@@ -405,15 +405,15 @@ function tableSaidas(doc){const q=S.q.trim().toLowerCase();
    <tfoot><tr><td>${arr.length} linhas</td><td></td><td>${f(tot)}</td></tr></tfoot></table>`}
 function tableFixos(doc,c){
   const pctPago=c.orc?Math.min(1,doc.fixos.filter(x=>x.pago).reduce((s,x)=>s+(+x.orc||0),0)/c.orc):0;
-  let h=`<div class="pb" style="padding-bottom:0"><div class="prog"><i style="width:${pctPago*100}%"></i></div><div class="small muted" style="margin:4px 0 8px">${pc(pctPago)} do orçamento já pago</div></div>`;
+  let h=`<div class="pb" style="padding-bottom:0"><div class="prog"><i style="width:${pctPago*100}%"></i></div><div class="small muted" style="margin:4px 0 8px">${pc(pctPago)} do budget já pago</div></div>`;
   if(!doc.fixos.length)h+=`<div class="empty">Sem fixos. Adiciona o primeiro abaixo.</div>`;
-  else h+=`<div class="scroll"><table class="fx"><thead><tr><th>Fixo</th><th>Real</th><th>Orçado</th><th>Diferença</th><th>Pago</th><th></th></tr></thead><tbody>${doc.fixos.map(x=>{
+  else h+=`<div class="scroll"><table class="fx"><thead><tr><th>Fixo</th><th>Real</th><th>Budget</th><th>Diferença</th><th>Pago</th><th></th></tr></thead><tbody>${doc.fixos.map(x=>{
     const real=c.cats[x.nome]||0,orc=+x.orc||0,d=orc-real,cls=!orc&&!real?"":d<-0.005?"d-bad":"d-ok";
-    return `<tr><td class="wrap">${esc(x.nome)}</td><td>${f(real)}</td><td><input class="orc num" data-orc="${esc(x.id)}" data-live="1" value="${orc?orc.toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2}):""}" inputmode="decimal" aria-label="Orçamento ${esc(x.nome)}" placeholder="0,00"></td><td class="${cls}">${!orc&&!real?"—":fs(d)}</td><td><input type="checkbox" class="chk" data-pay="${esc(x.id)}" ${x.pago?"checked":""} aria-label="${esc(x.nome)} pago"></td><td><button class="x" type="button" data-delfix="${esc(x.id)}" aria-label="Remover ${esc(x.nome)}">×</button></td></tr>`}).join("")}</tbody>
+    return `<tr><td class="wrap">${esc(x.nome)}</td><td>${f(real)}</td><td><input class="orc num" data-orc="${esc(x.id)}" data-live="1" value="${orc?orc.toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2}):""}" inputmode="decimal" aria-label="Budget ${esc(x.nome)}" placeholder="0,00"></td><td class="${cls}">${!orc&&!real?"—":fs(d)}</td><td><input type="checkbox" class="chk" data-pay="${esc(x.id)}" ${x.pago?"checked":""} aria-label="${esc(x.nome)} pago"></td><td><button class="x" type="button" data-delfix="${esc(x.id)}" aria-label="Remover ${esc(x.nome)}">×</button></td></tr>`}).join("")}</tbody>
     <tfoot><tr><td>Total</td><td>${f(Object.keys(c.cats).filter(k=>doc.fixos.some(x=>x.nome===k)).reduce((s,k)=>s+c.cats[k],0))}</td><td>${f(c.orc)}</td><td></td><td></td><td></td></tr></tfoot></table></div>`;
   h+=`<form class="addrow" id="addFix"><input class="fld" id="newFixName" placeholder="Novo fixo (ex.: Renda)" list="dlFix" required><input class="fld num" id="newFixOrc" placeholder="€" inputmode="decimal" style="max-width:100px"><button class="btn" type="submit">Adicionar</button></form>`;
   const names=new Set(doc.fixos.map(x=>x.nome)),un=Object.entries(c.cats).filter(([k])=>!names.has(k));
-  if(un.length)h+=`<div class="unb"><b>Fixos sem orçamento este mês</b>${un.map(([k,v])=>`<div class="r"><span>${esc(k)}</span><span class="num">${f(v)} <button class="btn sm" type="button" data-addfix="${esc(k)}" data-v="${v}">Orçamentar</button></span></div>`).join("")}</div>`;
+  if(un.length)h+=`<div class="unb"><b>Fixos sem budget este mês</b>${un.map(([k,v])=>`<div class="r"><span>${esc(k)}</span><span class="num">${f(v)} <button class="btn sm" type="button" data-addfix="${esc(k)}" data-v="${v}">Pôr no budget</button></span></div>`).join("")}</div>`;
   return h}
 function varCats(c){const arr=Object.entries(c.vcats).sort((a,b)=>b[1]-a[1]);if(!arr.length)return`<p class="muted small" style="margin:0">Sem despesas variáveis.</p>`;const max=arr[0][1];
   return arr.map(([k,v])=>`<div style="display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><div class="prog" style="height:10px"><i style="width:${v/max*100}%;background:var(--var)"></i></div><b class="num small">${f(v)}</b></div>`).join("")+
@@ -475,7 +475,7 @@ function drawCharts(){chartObs.disconnect();for(const id of["chY","chB"]){const 
 
 /* ---------- bindings ---------- */
 function bindView(){const main=$("#main");
-  main.onclick=e=>{const t=e.target.closest("[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas");if(!t)return;
+  main.onclick=e=>{const t=e.target.closest("[data-open],[data-filter],[data-edit],[data-new],[data-delfix],[data-addfix],[data-broker],[data-delb],[data-goto],#btnStart,#btnImport,#btnBMov,#btnExport,#btnContas,#btnFixCats");if(!t)return;
     const k=S.view.slice(2);
     if(t.dataset.open){go("m:"+t.dataset.open);return}
     if(t.dataset.goto){S.broker=t.dataset.goto;go("corretoras");return}
@@ -490,6 +490,7 @@ function bindView(){const main=$("#main");
     if(t.id==="btnImport"){openImport();return}
     if(t.id==="btnBMov"){openBMov();return}
     if(t.id==="btnContas"){openContas();return}
+    if(t.id==="btnFixCats"){openFixCats();return}
     if(t.id==="btnExport"){exportCSV()}};
   main.onchange=e=>{const t=e.target,k=S.view.slice(2);
     if(t.id==="momT"){S.mom=t.checked;render();return}
@@ -499,7 +500,7 @@ function bindView(){const main=$("#main");
   const q=$("#q");if(q)q.oninput=()=>{S.q=q.value;$("#saiList").innerHTML=tableSaidas(month(S.view.slice(2)))};
   const af=$("#addFix");if(af)af.onsubmit=e=>{e.preventDefault();const k=S.view.slice(2),n=$("#newFixName").value.trim();if(!n)return;month(k).fixos.push({id:uid(),nome:n,orc:r2(parseNum($("#newFixOrc").value)||0),pago:false});render();saveMonth(k)};
   const tr=$("#trRate");if(tr)tr.onsubmit=e=>{e.preventDefault();const v=parseNum($("#taxa").value);if(v==null)return;S.config.contas=clone(contas());S.config.contas.find(c=>c.nome===S.broker).taxa=v;$("#taxa").blur();render();saveCfg();toast("Taxa guardada")};
-  const sub=$("#mSub");if(sub){const c=calc(month(S.view.slice(2)));sub.textContent=c.falta>0?`Ainda faltam ${f(c.falta)} em fixos por pagar.`:"Todos os fixos orçamentados estão pagos."}}
+  const sub=$("#mSub");if(sub){const c=calc(month(S.view.slice(2)));sub.textContent=c.falta>0?`Ainda faltam ${f(c.falta)} em fixos por pagar.`:"Todos os fixos do budget estão pagos."}}
 function go(v){S.view=v;S.q="";render();window.scrollTo({top:0})}
 $("#tabs").onclick=e=>{const t=e.target.closest("[data-view]");if(t)go(t.dataset.view)};
 $("#yearSel").onchange=e=>{const v=e.target.value;if(v==="__new"){const ny=Math.max(...(S.config.anos||[S.year]))+1;S.config.anos=[...new Set([...(S.config.anos||[]),ny])];S.year=ny;saveCfg()}else S.year=+v;if(S.view.startsWith("m:"))S.view="m:"+key(S.year,+S.view.slice(7));render()};
@@ -603,6 +604,30 @@ function openContas(){
         if(S.broker===r.orig)S.broker=r.nome}
       S.config.contas=rows.map(r=>{const o={id:r.id||uid(),nome:r.nome,tipo:r.tipo};if(r.tipo==="poup")o.taxa=r.taxa??0;else if(r.titular)o.titular=r.titular;return o});
       close();render();saveCfg();if(cc)saveCorr();touched.forEach(k=>saveMonth(k));toast("Contas guardadas")}};
+  draw()}
+function openFixCats(){
+  const names=allFixNames();
+  const uses=n=>{let b=0,m=0;for(const k in S.meses){b+=S.meses[k].fixos.filter(x=>x.nome===n).length;m+=S.meses[k].movs.filter(x=>x.classe==="fixo"&&x.cat===n).length}return{b,m}};
+  const rows=names.map(n=>({orig:n,nome:n}));
+  const draw=()=>{
+    sheet(`<h3>Nomes das categorias de fixos</h3><p class="small muted" style="margin:-6px 0 12px">Mudar um nome atualiza essa categoria em todos os meses: no budget e nas despesas já registadas. Se deres a duas categorias o mesmo nome, passam a ser uma só.</p>
+    <div class="form" style="gap:10px">${rows.map((r,i)=>{const u=uses(r.orig);return `<div style="display:grid;gap:3px"><input class="fld" data-fc="${i}" value="${esc(r.nome)}" autocomplete="off" aria-label="Nome da categoria ${esc(r.orig)}"><span class="small muted">${u.b} ${u.b===1?"mês":"meses"} no budget · ${u.m} ${u.m===1?"despesa":"despesas"}</span></div>`}).join("")}
+    <div class="err" id="fcErr" role="alert"></div>
+    <div class="factions"><button class="btn ghost" type="button" id="fcX">Cancelar</button><button class="btn pri" type="button" id="fcSave">Guardar</button></div></div>`);
+    $("#fcX").onclick=close;
+    $("#fcSave").onclick=()=>{
+      document.querySelectorAll("[data-fc]").forEach(el=>{rows[+el.dataset.fc].nome=el.value.trim()});
+      if(rows.some(r=>!r.nome)){$("#fcErr").textContent="Cada categoria precisa de um nome.";return}
+      const ren=rows.filter(r=>r.nome!==r.orig);if(!ren.length){close();return}
+      const map=new Map(ren.map(r=>[r.orig,r.nome]));const touched=new Set();
+      for(const k in S.meses){const d=S.meses[k];
+        for(const m of d.movs)if(m.classe==="fixo"&&map.has(m.cat)){m.cat=map.get(m.cat);touched.add(k)}
+        const out=[];
+        for(const x of d.fixos){const nome=map.has(x.nome)?map.get(x.nome):x.nome;if(nome!==x.nome)touched.add(k);
+          const ex=out.find(y=>y.nome===nome);
+          if(ex){ex.orc=r2((+ex.orc||0)+(+x.orc||0));ex.pago=ex.pago&&x.pago;touched.add(k)}else out.push(Object.assign({},x,{nome}))}
+        d.fixos=out}
+      close();render();touched.forEach(k=>saveMonth(k));toast(`${ren.length} ${ren.length===1?"categoria renomeada":"categorias renomeadas"} em ${touched.size} ${touched.size===1?"mês":"meses"}`)}};
   draw()}
 function openBMov(){
   sheet(`<h3>Novo registo de corretora</h3><form class="form" id="bForm">
